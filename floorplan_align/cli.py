@@ -22,6 +22,10 @@ def main(argv=None) -> int:
     ap.add_argument("--classes", nargs="+", default=["column"],
                     help="labelme labels to use as landmarks (with --labelme)")
     ap.add_argument("--model", choices=["auto", "similarity", "affine"], default="auto")
+    ap.add_argument("--strategy", choices=["pyramid", "hybrid", "landmark", "mi"], default="pyramid",
+                    help="pyramid (default): deskew + approximation + coarse-to-fine NMI, unknown scale")
+    ap.add_argument("--no-deskew", action="store_true", help="pyramid only: skip the Hough deskew")
+    ap.add_argument("--no-moments", action="store_true", help="pyramid only: skip the centroid/moment approximation")
     ap.add_argument("--overlay", metavar="PNG", help="write an ink overlay image")
     ap.add_argument("--checkerboard", metavar="PNG", help="write a checkerboard proof image")
     ap.add_argument("--json", action="store_true", help="print the full transform as JSON")
@@ -32,10 +36,14 @@ def main(argv=None) -> int:
         dst = points_from_labelme(a.labelme[1], set(a.classes))
         al = align_points(src, dst, model=a.model)
     else:
-        al = align_images(a.source, a.target, model=a.model)
+        pk = dict(deskew=not a.no_deskew, use_moments=not a.no_moments) if a.strategy == "pyramid" else None
+        al = align_images(a.source, a.target, model=a.model, strategy=a.strategy, pyramid_kwargs=pk)
 
     if a.json:
         print(json.dumps(al.as_dict(), indent=2))
+    elif al.model == "pyramid":
+        print(f"status={al.status}  model=pyramid  scale={al.scale:.3f}  rot={al.rotation_deg:+.2f}deg  "
+              f"nmi={al.meta.get('nmi')}  deskew={al.meta.get('deskew_deg')}deg")
     else:
         print(f"status={al.status}  model={al.model}  method={al.method}  "
               f"scale={al.scale:.3f}  rot={al.rotation_deg:+.1f}deg  "

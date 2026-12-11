@@ -1,6 +1,13 @@
 """High-level entry point: align two floorplan *images*.
 
+The default strategy is ``"pyramid"`` (see :mod:`floorplan_align.pyramid`): Hough deskew,
+centroid/moment approximation and a coarse-to-fine NMI pyramid, with unknown scale. It needs no
+landmarks and returns the stages as metadata. The landmark-based strategies below are kept for
+workflows that already have detected columns or labelme annotations.
+
 Strategies:
+
+* ``"pyramid"`` (default) -- annotation-free registration with unknown scale, rotation and translation.
 
 * ``"hybrid"`` (default) -- detect landmarks, fit them once freely and once per
   candidate rotation ``{0,90,180,270}``, and keep whichever **overlays the two images
@@ -19,6 +26,7 @@ from __future__ import annotations
 
 from .detect import heuristic_columns, ink_cloud
 from .mi import confidence, mi_global_pose
+from .pyramid import register_pyramid
 from .register import Alignment, align_footprint, align_points
 
 __all__ = ["align_images"]
@@ -42,12 +50,16 @@ def _select_by_confidence(candidates, source, target):
 
 
 def align_images(source, target, *, detector=heuristic_columns, model="auto",
-                 strategy="hybrid", min_points=4, fallback="ink",
-                 rotation_tol=30.0, mi_kwargs=None, add_confidence=True, **kwargs) -> Alignment:
+                 strategy="pyramid", min_points=4, fallback="ink",
+                 rotation_tol=30.0, mi_kwargs=None, add_confidence=True,
+                 pyramid_kwargs=None, **kwargs) -> Alignment:
     """Align ``source`` onto ``target`` (paths, PIL images, or arrays). See the module
     docstring for ``strategy``. Returns an :class:`Alignment`; check ``.ok`` and
     ``meta["confidence_nmi"]``."""
     mi_kwargs = mi_kwargs or {}
+
+    if strategy == "pyramid":
+        return register_pyramid(source, target, **(pyramid_kwargs or {}))
 
     if strategy == "mi":
         return _finish(mi_global_pose(source, target, **mi_kwargs), source, target, add_confidence)
